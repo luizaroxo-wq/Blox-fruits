@@ -1,0 +1,118 @@
+-- Dragon East Spawner para Roblox
+local DragonEastSpawner = {}
+DragonEastSpawner.__index = DragonEastSpawner
+
+function DragonEastSpawner.new(config)
+    local self = setmetatable({}, DragonEastSpawner)
+    
+    self.SpawnPoints = config.SpawnPoints or {}
+    self.Dragons = config.Dragons or {} -- {Name, Prefab, Weight, MinLevel, MaxLevel}
+    self.SpawnInterval = config.SpawnInterval or 10
+    self.MaxDragons = config.MaxDragons or 10
+    self.UseWaves = config.UseWaves or false
+    self.DragonsPerWave = config.DragonsPerWave or 5
+    self.TimeBetweenWaves = config.TimeBetweenWaves or 20
+    
+    self.ActiveDragons = {}
+    self.CurrentWave = 0
+    self.NextSpawnTime = os.time() + self.SpawnInterval
+    self.NextWaveTime = os.time() + self.TimeBetweenWaves
+    
+    return self
+end
+
+function DragonEastSpawner:Update()
+    if self.UseWaves then
+        self:HandleWaveSystem()
+    else
+        self:HandleContinuousSpawning()
+    end
+end
+
+function DragonEastSpawner:HandleContinuousSpawning()
+    if #self.ActiveDragons >= self.MaxDragons then return end
+    
+    if os.time() >= self.NextSpawnTime then
+        self:SpawnRandomDragon()
+        self.NextSpawnTime = os.time() + self.SpawnInterval
+    end
+end
+
+function DragonEastSpawner:HandleWaveSystem()
+    if #self.ActiveDragons == 0 and os.time() >= self.NextWaveTime then
+        self:StartWave()
+        self.NextWaveTime = os.time() + self.TimeBetweenWaves
+    end
+end
+
+function DragonEastSpawner:StartWave()
+    self.CurrentWave = self.CurrentWave + 1
+    print("Wave " .. self.CurrentWave .. " iniciada!")
+    
+    for i = 1, self.DragonsPerWave do
+        self:SpawnRandomDragon()
+    end
+end
+
+function DragonEastSpawner:SpawnRandomDragon()
+    if #self.SpawnPoints == 0 then
+        warn("Nenhum ponto de spawn definido!")
+        return
+    end
+    
+    local selectedDragon = self:GetRandomDragonByWeight()
+    if not selectedDragon then return end
+    
+    local spawnPoint = self.SpawnPoints[math.random(1, #self.SpawnPoints)]
+    local newDragon = selectedDragon.Prefab:Clone()
+    newDragon.Parent = workspace
+    newDragon:SetPrimaryPartCFrame(spawnPoint.CFrame)
+    
+    -- Configurar nível e nome
+    local level = math.random(selectedDragon.MinLevel, selectedDragon.MaxLevel)
+    newDragon:SetAttribute("DragonLevel", level)
+    newDragon:SetAttribute("DragonName", selectedDragon.Name)
+    
+    table.insert(self.ActiveDragons, newDragon)
+    
+    -- Remover da lista quando destruído
+    newDragon.AncestryChanged:Connect(function()
+        if newDragon.Parent == nil then
+            for i, dragon in pairs(self.ActiveDragons) do
+                if dragon == newDragon then
+                    table.remove(self.ActiveDragons, i)
+                    break
+                end
+            end
+        end
+    end)
+end
+
+function DragonEastSpawner:GetRandomDragonByWeight()
+    local totalWeight = 0
+    for _, dragon in pairs(self.Dragons) do
+        totalWeight = totalWeight + dragon.Weight
+    end
+    
+    local randomValue = math.random() * totalWeight
+    local cumulative = 0
+    
+    for _, dragon in pairs(self.Dragons) do
+        cumulative = cumulative + dragon.Weight
+        if randomValue <= cumulative then
+            return dragon
+        end
+    end
+    return nil
+end
+
+function DragonEastSpawner:ClearAllDragons()
+    for _, dragon in pairs(self.ActiveDragons) do
+        if dragon and dragon.Parent then
+            dragon:Destroy()
+        end
+    end
+    self.ActiveDragons = {}
+end
+
+return DragonEastSpawner
